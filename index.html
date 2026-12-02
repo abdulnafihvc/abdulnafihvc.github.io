@@ -1,0 +1,909 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Abdul Nafih — Flutter Developer</title>
+  <meta name="description" content="Portfolio of Abdul Nafih — Flutter Developer building cross-platform mobile and web apps." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&family=Plus+Jakarta+Sans:wght@400;500;600&family=Sora:wght@500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="style.css" />
+  <script src="content.js"></script>
+  <script type="importmap">
+    { "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js" } }
+  </script>
+</head>
+<body>
+  <div id="loader">
+    <div class="loader-inner">
+      <div class="loader-door"></div>
+      <div class="loader-text">Entering the space</div>
+    </div>
+  </div>
+
+  <canvas id="scene"></canvas>
+
+  <div class="mobile-progress" aria-hidden="true"><div class="mobile-progress-fill" id="mobile-progress-fill"></div></div>
+
+  <header class="nav">
+    <a class="logo" href="#" data-goto="0"><span id="logo-name"></span></a>
+    <nav class="nav-links" id="nav-links"></nav>
+    <div class="mobile-nav-wrap" id="mobile-nav-wrap">
+      <button class="mobile-nav-btn" id="mobile-nav-btn" type="button" aria-expanded="false" aria-controls="mobile-menu" aria-label="Open section menu">
+        <span class="mobile-nav-dot"></span>
+        <span id="mobile-nav-label">Home</span>
+        <svg class="mobile-nav-chevron" width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true">
+          <path d="M2.5 4.5L6 8L9.5 4.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+      </button>
+      <div class="mobile-menu" id="mobile-menu" role="menu"></div>
+    </div>
+  </header>
+
+  <div class="rail" id="rail"><div class="rail-track"></div><div class="rail-fill" id="rail-fill"></div></div>
+
+  <main id="panels"></main>
+  <div id="scroll"></div>
+
+  <script type="module">
+    import * as THREE from "three";
+
+    const S = window.SITE;
+    const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+    const clamp01 = (x) => Math.min(1, Math.max(0, x));
+    const smooth = (x) => x * x * (3 - 2 * x);
+    const V = (x, y, z) => new THREE.Vector3(x, y, z);
+    const pad = (n) => String(n).padStart(2, "0");
+
+    document.title = `${S.name} — ${S.role}`;
+    document.getElementById("logo-name").textContent = S.name;
+
+    // ═════════════════════════════════════════════════════════
+    //  1. CAMERA TIMELINE  (units of scroll; keys = camera stops)
+    // ═════════════════════════════════════════════════════════
+    const ABOUT_Z = -26;
+    const P0 = ABOUT_Z - 18;
+    const lastZ = P0 - (S.projects.length - 1) * 14;
+    const SK_Z = lastZ - 24;
+    const EX_Z = SK_Z - 22;
+    const C_Z = EX_Z - 30;
+    const PATH_END = C_Z - 8;
+
+    const sections = [
+      { id: "hero", nav: "Home", side: "center" },
+      { id: "about", nav: "About", side: "right" },
+      ...S.projects.map((p, i) => ({
+        id: "project-" + i,
+        nav: i === 0 ? "Projects" : null,
+        side: i % 2 === 0 ? "right" : "left",
+      })),
+      { id: "skills", nav: "Skills", side: "left" },
+      { id: "experience", nav: "Experience", side: "left" },
+      { id: "contact", nav: "Contact", side: "center" },
+    ];
+    const sectionMap = Object.fromEntries(sections.map((s) => [s.id, s]));
+    const frameSpecs = S.projects.map((p, i) => ({
+      p,
+      i,
+      pos: V((i % 2 === 0 ? -1 : 1) * 5, 2.5, P0 - i * 14),
+      cam: V(0, 0, 0),
+    }));
+    const frames = [];
+
+    const isPortrait = () => innerWidth / innerHeight < 0.85;
+    let portraitMode = isPortrait();
+    let keys = [], DOOR_A = 0.35, DOOR_B = 1.25, TOTAL = 1;
+
+    function buildTimeline(portrait) {
+      keys = [];
+      let U = 0;
+      const key = (du, pos, look) => { U += du; keys.push({ u: U, pos: V(...pos), look: V(...look) }); return U; };
+      const setRange = (id, a, b, navAt) => {
+        const sec = sectionMap[id];
+        if (!sec) return;
+        sec.a = a; sec.b = b;
+        if (navAt !== undefined) sec.navAt = navAt;
+      };
+
+      // Outside: approach door, door opens, walk through
+      key(0, portrait ? [0, 1.7, 16.5] : [0, 1.7, 15], portrait ? [0, 3.0, 0] : [0, 3.4, 0]);
+      DOOR_A = 0.35;
+      key(1.1, [0, 1.8, 8], [0, 2.3, 0]);
+      DOOR_B = U + 0.15;
+      key(1.0, [0, 1.85, 2.4], [0, 1.95, -10]);
+      key(1.0, [0, 1.95, -6], [0, 1.8, -40]);
+      setRange("hero", -1, 0.15, 0);
+
+      // About (space on the LEFT side of the path)
+      key(1.1, portrait ? [2.0, 2.4, ABOUT_Z + 10.5] : [1.6, 2.0, ABOUT_Z + 9],
+               portrait ? [-5.3, 0.2, ABOUT_Z - 0.3] : [-2.2, 2.2, ABOUT_Z - 1]);
+      const aboutA = U;
+      key(1.4, portrait ? [0.6, 2.3, ABOUT_Z + 9.0] : [1.1, 2.0, ABOUT_Z + 6.5],
+               portrait ? [-5.5, 0.1, ABOUT_Z - 0.5] : [-2.6, 2.2, ABOUT_Z - 1.5]);
+      setRange("about", aboutA, U);
+
+      // Projects — alternating frames
+      S.projects.forEach((p, i) => {
+        const s = i % 2 === 0 ? -1 : 1;
+        const z = P0 - i * 14;
+        key(i === 0 ? 1.5 : 1.2,
+            portrait ? [-s * 0.9, 2.3, z + 8.9] : [-s * 1.3, 2.1, z + 10],
+            portrait ? [s * 4.8, 0.35, z] : [s * 1.9, 2.35, z - 2.5]);
+        const a = U;
+        const cam = portrait ? [-s * 0.2, 2.3, z + 7.6] : [-s * 1.0, 2.1, z + 8.6];
+        key(1.0, cam, portrait ? [s * 5.0, 0.3, z] : [s * 2.1, 2.35, z - 2.5]);
+        setRange("project-" + i, a, U);
+        frameSpecs[i].cam.set(...cam);
+        if (frames[i]) {
+          const fPos = frameSpecs[i].pos;
+          frames[i].grp.rotation.y = Math.atan2(cam[0] - fPos.x, cam[2] - fPos.z);
+        }
+      });
+
+      // Skills — floating cluster on the right
+      key(1.5, portrait ? [-0.8, 2.4, SK_Z + 11.5] : [0, 2.2, SK_Z + 12.5],
+               portrait ? [2.7, 0.6, SK_Z] : [-1.0, 2.9, SK_Z]);
+      const skA = U;
+      key(1.2, portrait ? [-0.2, 2.4, SK_Z + 9.8] : [0.3, 2.3, SK_Z + 10.5],
+               portrait ? [2.8, 0.45, SK_Z] : [-0.8, 2.9, SK_Z]);
+      setRange("skills", skA, U);
+
+      // Experience — pillars on the right
+      key(1.4, portrait ? [-1.6, 2.5, EX_Z + 9.2] : [-1, 2.3, EX_Z + 13],
+               portrait ? [5.2, 0.2, EX_Z - 4.0] : [1.6, 2.2, EX_Z - 3]);
+      const exA = U;
+      key(1.2, portrait ? [-1.1, 2.5, EX_Z + 7.2] : [-0.7, 2.4, EX_Z + 11],
+               portrait ? [5.4, 0.1, EX_Z - 4.4] : [1.8, 2.2, EX_Z - 3]);
+      setRange("experience", exA, U);
+
+      // Contact — portal at the end of the path
+      key(2.0, portrait ? [0, 2.3, C_Z + 26] : [0, 2.2, C_Z + 28],
+               portrait ? [0, 0.4, C_Z] : [0, 2.0, C_Z]);
+      const ctA = U;
+      key(1.2, portrait ? [0, 2.3, C_Z + 20] : [0, 2.2, C_Z + 22],
+               portrait ? [0, 0.2, C_Z] : [0, 1.6, C_Z]);
+      key(0.4, portrait ? [0, 2.3, C_Z + 19.5] : [0, 2.2, C_Z + 21.5],
+               portrait ? [0, 0.2, C_Z] : [0, 1.6, C_Z]);
+      setRange("contact", ctA, U + 5);
+
+      TOTAL = U;
+    }
+    buildTimeline(portraitMode);
+
+    // ═════════════════════════════════════════════════════════
+    //  2. HTML PANELS
+    // ═════════════════════════════════════════════════════════
+    const panelsEl = document.getElementById("panels");
+    const html = {};
+    html.hero = `
+      <div class="eyebrow">Portfolio ${new Date().getFullYear()}</div>
+      <h1>${esc(S.name)}</h1>
+      <p class="role">${esc(S.role)} — ${esc(S.tagline)}</p>`;
+    const aboutFocus = (S.about.focus || []).length
+      ? `<div class="about-focus">
+          <h4>${esc(S.about.focusLabel || "Currently focused on")}</h4>
+          <div class="focus-tags">${S.about.focus.map((f) => `<span class="focus-tag">${esc(f)}</span>`).join("")}</div>
+        </div>`
+      : "";
+    const aboutMeta = [
+      S.about.location ? `<span class="pill">${esc(S.about.location)}</span>` : "",
+      S.about.status ? `<button class="pill live-dot pill-link" type="button" data-goto-section="contact">${esc(S.about.status)} <span class="arrow" aria-hidden="true">→</span></button>` : "",
+    ].filter(Boolean).join("");
+    html.about = `
+      <div class="eyebrow">01 / About me</div>
+      <h2>${esc(S.about.heading)}</h2>
+      ${S.about.paragraphs.map((p) => `<p>${esc(p)}</p>`).join("")}
+      ${aboutFocus}
+      <div class="stats">${S.about.stats.map((s) => `<div class="stat"><b>${esc(s.value)}</b><small>${esc(s.label)}</small></div>`).join("")}</div>
+      ${aboutMeta ? `<div class="meta">${aboutMeta}</div>` : ""}`;
+    S.projects.forEach((p, i) => {
+      const logoMarkup = p.logo
+        ? `<div class="project-logo"><img src="${esc(p.logo)}" alt="${esc(p.title)} logo" loading="lazy" /></div>`
+        : "";
+      const summary = p.description || p.tagline || "";
+      const stackItems = p.stack || [];
+      const stackMarkup = stackItems.length
+        ? `<div class="project-stack"><h4>Tech stack</h4><div class="focus-tags">${stackItems.map((s) => `<span class="focus-tag">${esc(s)}</span>`).join("")}</div></div>`
+        : "";
+      const linkButtons = [];
+      if (p.links && p.links.website) linkButtons.push({ label: "Visit website", url: p.links.website, primary: true });
+      if (p.links && p.links.android) linkButtons.push({ label: "Google Play", url: p.links.android, primary: linkButtons.length === 0 });
+      if (p.links && p.links.ios) linkButtons.push({ label: "App Store", url: p.links.ios, primary: linkButtons.length === 0 });
+      if (!linkButtons.length && p.link && p.link !== "#") linkButtons.push({ label: "View project", url: p.link, primary: true });
+      const actionsMarkup = linkButtons.length
+        ? `<div class="project-actions">${linkButtons.map((b) => `<a class="btn${b.primary ? "" : " ghost"}" href="${esc(b.url)}" target="_blank" rel="noopener">${esc(b.label)} <span class="arrow">↗</span></a>`).join("")}</div>`
+        : "";
+      html["project-" + i] = `
+        <div class="eyebrow">02 / Projects</div>
+        <div class="project-top"><span class="project-num">${pad(i + 1)}</span><span class="project-year">${esc(p.year)}</span></div>
+        <div class="accent-bar" style="background:${esc(p.accent || "#111")}"></div>
+        <div class="project-head">${logoMarkup}<h2>${esc(p.title)}</h2></div>
+        ${summary ? `<p>${esc(summary)}</p>` : ""}
+        <div class="tags${stackItems.length ? " with-stack" : ""}">${(p.tags || []).map((t) => `<span class="pill">${esc(t)}</span>`).join("")}</div>
+        ${stackMarkup}
+        ${actionsMarkup}`;
+    });
+    html.skills = `
+      <div class="eyebrow">03 / Skills</div>
+      <h2>Tools I build with.</h2>
+      ${S.skills.map((g) => `<div class="skill-group"><h4>${esc(g.group)}</h4><div class="tags">${g.items.map((t) => `<span class="pill">${esc(t)}</span>`).join("")}</div></div>`).join("")}`;
+    html.experience = `
+      <div class="eyebrow">04 / Experience</div>
+      <h2>Where I've been.</h2>
+      <ul class="timeline">${S.experience.map((e) => `
+        <li><div class="period">${esc(e.period)}</div><h3>${esc(e.role)}</h3><div class="company">${esc(e.company)}</div><p>${esc(e.description)}</p></li>`).join("")}
+      </ul>`;
+    const phoneHref = S.contact.phone ? `tel:${String(S.contact.phone).replace(/[^\d+]/g, "")}` : "";
+    html.contact = `
+      <div class="eyebrow">05 / Contact</div>
+      <h2>${esc(S.contact.heading)}</h2>
+      <p>${esc(S.contact.text)}</p>
+      <a class="email" href="mailto:${esc(S.contact.email)}">${esc(S.contact.email)}</a>
+      ${phoneHref ? `<div class="contact-phone"><a href="${esc(phoneHref)}">${esc(S.contact.phone)}</a></div>` : ""}
+      <div class="socials">${S.contact.socials.map((s) => `<a class="pill" href="${esc(s.url)}" target="_blank" rel="noopener">${esc(s.label)} ↗</a>`).join("")}</div>
+      <div class="footer-note">© ${new Date().getFullYear()} ${esc(S.name)}. Designed &amp; built with care.</div>`;
+
+    sections.forEach((s) => {
+      const el = document.createElement("section");
+      el.id = s.id;
+      el.className = s.id === "hero" ? "hero" : `panel ${s.side}${s.id === "contact" ? " contact" : ""}`;
+      el.innerHTML = html[s.id];
+      panelsEl.appendChild(el);
+      s.el = el;
+    });
+    const hint = document.createElement("div");
+    hint.className = "scroll-hint";
+    const isTouchDevice = matchMedia("(hover: none) and (pointer: coarse)").matches;
+    hint.innerHTML = `${isTouchDevice ? "Swipe up to open" : "Scroll to open"}<div class="scroll-line"></div>`;
+    hint.onclick = () => goTo(sectionMap.about.a);
+    panelsEl.appendChild(hint);
+
+    // Nav + rail + mobile menu
+    const navSections = sections.filter((s) => s.nav);
+    const navLinks = document.getElementById("nav-links");
+    const rail = document.getElementById("rail");
+    const mobileNavWrap = document.getElementById("mobile-nav-wrap");
+    const mobileNavBtn = document.getElementById("mobile-nav-btn");
+    const mobileNavLabel = document.getElementById("mobile-nav-label");
+    const mobileMenu = document.getElementById("mobile-menu");
+    const mobileProgressFill = document.getElementById("mobile-progress-fill");
+    const setMobileMenu = (open) => {
+      mobileMenu.classList.toggle("open", open);
+      mobileNavBtn.setAttribute("aria-expanded", open ? "true" : "false");
+    };
+    const goToSection = (s) => {
+      if (document.body.classList.contains("no-webgl")) s.el.scrollIntoView({ behavior: "smooth" });
+      else goTo(s.navAt ?? s.a);
+    };
+    panelsEl.querySelectorAll("[data-goto-section]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const target = sectionMap[btn.dataset.gotoSection];
+        if (target) goToSection(target);
+      });
+    });
+    navSections.forEach((s, idx) => {
+      const b = document.createElement("button");
+      b.textContent = s.nav;
+      b.onclick = () => goToSection(s);
+      navLinks.appendChild(b);
+
+      const mb = document.createElement("button");
+      mb.type = "button";
+      mb.setAttribute("role", "menuitem");
+      mb.innerHTML = `<span>${esc(s.nav)}</span><small>${pad(idx)}</small>`;
+      mb.onclick = () => { setMobileMenu(false); goToSection(s); };
+      mobileMenu.appendChild(mb);
+
+      const d = document.createElement("div");
+      d.className = "rail-dot";
+      d.innerHTML = `<span>${s.nav}</span>`;
+      d.onclick = () => goToSection(s);
+      rail.appendChild(d);
+      s.navBtn = b; s.mobileBtn = mb; s.dot = d;
+    });
+    mobileNavBtn.onclick = (e) => {
+      e.stopPropagation();
+      setMobileMenu(!mobileMenu.classList.contains("open"));
+    };
+    document.addEventListener("click", (e) => {
+      if (!mobileNavWrap.contains(e.target)) setMobileMenu(false);
+    });
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") setMobileMenu(false);
+    });
+    document.querySelector("[data-goto]").onclick = (e) => { e.preventDefault(); setMobileMenu(false); goTo(0); };
+
+    // Scroll space
+    const scrollEl = document.getElementById("scroll");
+    const vhUnit = CSS.supports("height", "1svh") ? "svh" : "vh";
+    const updateScrollHeight = () => {
+      const unitVh = portraitMode ? 56 : 80;
+      scrollEl.style.height = `${TOTAL * unitVh + 100}${vhUnit}`;
+    };
+    updateScrollHeight();
+    const maxScroll = () => Math.max(1, document.documentElement.scrollHeight - innerHeight);
+    function goTo(u) { window.scrollTo({ top: (u / TOTAL) * maxScroll(), behavior: "smooth" }); }
+
+    // ═════════════════════════════════════════════════════════
+    //  3. THREE.JS SCENE
+    // ═════════════════════════════════════════════════════════
+    const canvas = document.getElementById("scene");
+    let renderer;
+    try {
+      renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" });
+    } catch (err) {
+      document.body.classList.add("no-webgl");
+      document.getElementById("loader").classList.add("done");
+      throw err;
+    }
+    const isMobile = matchMedia("(max-width: 820px)").matches;
+    renderer.setPixelRatio(Math.min(devicePixelRatio, isMobile ? 1.5 : 2));
+    renderer.setSize(innerWidth, innerHeight);
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+
+    const BG = new THREE.Color("#f3f3f1");
+    const scene = new THREE.Scene();
+    scene.background = BG;
+    scene.fog = new THREE.Fog(BG, 16, 72);
+
+    const getFov = (aspect) => (aspect < 0.85 ? Math.min(68, Math.max(54, 45 + (0.85 - aspect) * 52)) : 45);
+    const camera = new THREE.PerspectiveCamera(getFov(innerWidth / innerHeight), innerWidth / innerHeight, 0.1, 200);
+    camera.position.copy(keys[0].pos);
+
+    // Lights
+    scene.add(new THREE.HemisphereLight(0xffffff, 0xd9d9d6, 2.0));
+    scene.add(new THREE.AmbientLight(0xffffff, 0.55));
+    const sun = new THREE.DirectionalLight(0xffffff, 2.3);
+    sun.castShadow = true;
+    sun.shadow.mapSize.set(isMobile ? 1024 : 2048, isMobile ? 1024 : 2048);
+    const sc = sun.shadow.camera;
+    sc.left = -20; sc.right = 20; sc.top = 20; sc.bottom = -20; sc.near = 1; sc.far = 70;
+    sun.shadow.bias = -0.0004;
+    sun.shadow.radius = 6;
+    scene.add(sun, sun.target);
+
+    // Materials
+    const white = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.92, metalness: 0 });
+    const offWhite = new THREE.MeshStandardMaterial({ color: 0xf4f4f2, roughness: 0.85 });
+    const dark = new THREE.MeshStandardMaterial({ color: 0x1a1a1a, roughness: 0.35, metalness: 0.6 });
+    const lineMat = new THREE.MeshBasicMaterial({ color: 0xd6d6d3 });
+
+    const mesh = (geo, mat = white, { cast = true, receive = true } = {}) => {
+      const m = new THREE.Mesh(geo, mat);
+      m.castShadow = cast; m.receiveShadow = receive;
+      return m;
+    };
+    const box = (w, h, d, mat, opts) => mesh(new THREE.BoxGeometry(w, h, d), mat, opts);
+
+    // Floor + grid
+    const floor = mesh(new THREE.PlaneGeometry(400, 400), white, { cast: false });
+    floor.rotation.x = -Math.PI / 2;
+    floor.position.z = -80;
+    scene.add(floor);
+    const grid = new THREE.GridHelper(400, 200, 0xe0e0dd, 0xe8e8e5);
+    grid.position.set(0, 0.002, -80);
+    grid.material.transparent = true; grid.material.opacity = 0.55;
+    scene.add(grid);
+
+    // ── The wall + door ──────────────────────
+    const DW = 2.2, DH = 4.0, WALL_H = 60;
+    const wallOpts = { cast: false, receive: true };
+    const wl = box(100, WALL_H, 0.4, white, wallOpts); wl.position.set(-(DW / 2 + 50), WALL_H / 2, 0);
+    const wr = box(100, WALL_H, 0.4, white, wallOpts); wr.position.set(DW / 2 + 50, WALL_H / 2, 0);
+    const wt = box(DW, WALL_H - DH, 0.4, white, wallOpts); wt.position.set(0, DH + (WALL_H - DH) / 2, 0);
+    scene.add(wl, wr, wt);
+
+    const fj = 0.2, fd = 0.7;
+    const jambL = box(fj, DH + fj, fd, offWhite); jambL.position.set(-(DW / 2 + fj / 2), (DH + fj) / 2, 0);
+    const jambR = box(fj, DH + fj, fd, offWhite); jambR.position.set(DW / 2 + fj / 2, (DH + fj) / 2, 0);
+    const header = box(DW + fj * 2, fj, fd, offWhite); header.position.set(0, DH + fj / 2, 0);
+    const step = box(DW + 1.4, 0.08, 1.6, offWhite); step.position.set(0, 0.04, 0.6);
+    scene.add(jambL, jambR, header, step);
+
+    const doorPivot = new THREE.Group();
+    doorPivot.position.set(-DW / 2, 0, 0);
+    scene.add(doorPivot);
+    const door = new THREE.Group();
+    door.position.set(DW / 2, DH / 2, 0);
+    doorPivot.add(door);
+    door.add(box(DW - 0.02, DH - 0.02, 0.1, white));
+    for (const side of [1, -1]) {
+      for (const [h, y] of [[1.55, -0.95], [1.55, 0.95]]) {
+        const inset = box(DW - 0.62, h, 0.03, offWhite);
+        inset.position.set(0, y, side * 0.06);
+        door.add(inset);
+      }
+      const knob = mesh(new THREE.SphereGeometry(0.07, 24, 16), dark);
+      knob.position.set(DW / 2 - 0.22, -0.05, side * 0.12);
+      const stem = mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.08, 12), dark);
+      stem.rotation.x = Math.PI / 2;
+      stem.position.set(DW / 2 - 0.22, -0.05, side * 0.08);
+      door.add(knob, stem);
+    }
+    // glow behind the door
+    const glowTex = (() => {
+      const c = document.createElement("canvas"); c.width = c.height = 256;
+      const g = c.getContext("2d");
+      const grd = g.createRadialGradient(128, 128, 0, 128, 128, 128);
+      grd.addColorStop(0, "rgba(255,255,255,1)"); grd.addColorStop(1, "rgba(255,255,255,0)");
+      g.fillStyle = grd; g.fillRect(0, 0, 256, 256);
+      return new THREE.CanvasTexture(c);
+    })();
+
+    // ── The path (inside) ────────────────────
+    const pathLen = -PATH_END;
+    const path = box(4.4, 0.08, pathLen, offWhite, { cast: false });
+    path.position.set(0, 0.04, PATH_END / 2);
+    scene.add(path);
+    for (const x of [-2.2, 2.2]) {
+      const edge = box(0.025, 0.012, pathLen, lineMat, { cast: false, receive: false });
+      edge.position.set(x, 0.085, PATH_END / 2);
+      scene.add(edge);
+    }
+    // light posts along the path
+    const postGeo = new THREE.CylinderGeometry(0.03, 0.03, 1.1, 10);
+    const capGeo = new THREE.SphereGeometry(0.07, 16, 12);
+    const capMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+    for (let z = -3; z > C_Z + 7; z -= 6) {
+      for (const x of [-2.6, 2.6]) {
+        const post = mesh(postGeo, dark); post.position.set(x, 0.55, z);
+        const cap = new THREE.Mesh(capGeo, capMat); cap.position.set(x, 1.12, z);
+        scene.add(post, cap);
+      }
+    }
+    // giant colonnade
+    for (let z = -10; z > PATH_END - 10; z -= 12) {
+      for (const x of [-11, 11]) {
+        const col = box(1.2, 16, 1.2, white); col.position.set(x, 8, z);
+        scene.add(col);
+      }
+    }
+    // distant monoliths for scale
+    const rnd = (() => { let s = 7; return () => (s = (s * 16807) % 2147483647) / 2147483647; })();
+    for (let i = 0; i < 26; i++) {
+      const side = i % 2 ? 1 : -1;
+      const h = 4 + rnd() * 18;
+      const m = box(1 + rnd() * 3, h, 1 + rnd() * 3, white);
+      m.position.set(side * (18 + rnd() * 30), h / 2, -10 - rnd() * (pathLen + 20));
+      m.rotation.y = rnd() * Math.PI;
+      scene.add(m);
+    }
+
+    // Floor typography
+    function floorText(text, z, w = 6) {
+      const c = document.createElement("canvas"); c.width = 2048; c.height = 512;
+      const g = c.getContext("2d");
+      g.fillStyle = "#cfcfcb";
+      g.textAlign = "center"; g.textBaseline = "middle";
+      let size = 280;
+      g.font = `700 ${size}px "Sora", sans-serif`;
+      while (g.measureText(text).width > 1900) { size -= 10; g.font = `700 ${size}px "Sora", sans-serif`; }
+      g.fillText(text, 1024, 270);
+      const tex = new THREE.CanvasTexture(c);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.anisotropy = renderer.capabilities.getMaxAnisotropy();
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(w, w * 0.6), new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, fog: true }));
+      m.rotation.x = -Math.PI / 2;
+      m.position.set(0, 0.09, z);
+      scene.add(m);
+    }
+
+    // ── About space (left) ───────────────────
+    const about = new THREE.Group();
+    about.position.set(-5.8, 0, ABOUT_Z);
+    scene.add(about);
+    const plinth = mesh(new THREE.CylinderGeometry(3, 3.1, 0.25, 64), offWhite); plinth.position.y = 0.125;
+    const mono = box(1.1, 4.6, 0.35, white); mono.position.set(-0.6, 2.55, -0.8); mono.rotation.y = 0.5;
+    const orb = mesh(new THREE.SphereGeometry(0.75, 64, 48), white); orb.position.set(0.9, 2.6, 0.2);
+    const ring = mesh(new THREE.TorusGeometry(1.3, 0.035, 16, 128), dark); ring.position.copy(orb.position);
+    const ring2 = mesh(new THREE.TorusGeometry(1.6, 0.015, 12, 128), dark); ring2.position.copy(orb.position);
+    const cube = box(0.5, 0.5, 0.5, white); cube.position.set(1.4, 0.55, 1.2); cube.rotation.y = 0.6;
+    about.add(plinth, mono, orb, ring, ring2, cube);
+
+    // ── Project frames ───────────────────────
+    function projectTexture(p, i) {
+      const c = document.createElement("canvas"); c.width = 1600; c.height = 1000;
+      const g = c.getContext("2d");
+      g.fillStyle = "#fbfbfa"; g.fillRect(0, 0, 1600, 1000);
+      // abstract composition
+      g.strokeStyle = "rgba(0,0,0,0.06)"; g.lineWidth = 2;
+      for (let x = 0; x <= 1600; x += 80) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x, 1000); g.stroke(); }
+      for (let y = 0; y <= 1000; y += 80) { g.beginPath(); g.moveTo(0, y); g.lineTo(1600, y); g.stroke(); }
+      const cx = 1220, cy = 360;
+      const drawFallbackMark = () => {
+        const acc = p.accent || "#111";
+        g.fillStyle = acc;
+        g.beginPath(); g.arc(cx, cy, 190, 0, Math.PI * 2); g.fill();
+        g.strokeStyle = "#111"; g.lineWidth = 4;
+        g.beginPath(); g.arc(cx, cy, 260, 0, Math.PI * 2); g.stroke();
+      };
+      const drawLogoPlate = () => {
+        g.fillStyle = "#ffffff";
+        g.beginPath(); g.arc(cx, cy, 210, 0, Math.PI * 2); g.fill();
+        g.strokeStyle = "rgba(17,17,17,0.1)"; g.lineWidth = 3;
+        g.beginPath(); g.arc(cx, cy, 210, 0, Math.PI * 2); g.stroke();
+        g.strokeStyle = "#111"; g.lineWidth = 3;
+        g.beginPath(); g.arc(cx, cy, 258, 0, Math.PI * 2); g.stroke();
+      };
+      if (p.logo) drawLogoPlate();
+      else drawFallbackMark();
+      g.fillStyle = "#111";
+      g.font = '500 54px "JetBrains Mono", monospace';
+      g.fillText(pad(i + 1) + " — " + (p.year || ""), 110, 170);
+      g.font = '700 132px "Sora", sans-serif';
+      const words = String(p.title).split(" ");
+      let line = "", y = 560; const lines = [];
+      for (const w of words) { const t = line ? line + " " + w : w; if (g.measureText(t).width > 900 && line) { lines.push(line); line = w; } else line = t; }
+      lines.push(line);
+      lines.slice(0, 3).forEach((l, k) => g.fillText(l, 110, y + k * 144 - (lines.length - 1) * 72));
+      g.font = '500 40px "Plus Jakarta Sans", sans-serif'; g.fillStyle = "#777";
+      g.fillText((p.tags || []).join("  ·  "), 110, 900);
+      const tex = new THREE.CanvasTexture(c);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.anisotropy = renderer.capabilities.getMaxAnisotropy();
+      if (p.logo) {
+        const img = new Image();
+        if (/^https?:\/\//i.test(p.logo)) img.crossOrigin = "anonymous";
+        img.onload = () => {
+          drawLogoPlate();
+          const maxBox = 300;
+          const scale = Math.min(maxBox / img.width, maxBox / img.height);
+          const w = img.width * scale, h = img.height * scale;
+          g.drawImage(img, cx - w / 2, cy - h / 2, w, h);
+          tex.needsUpdate = true;
+        };
+        img.onerror = () => {
+          g.fillStyle = "#fbfbfa";
+          g.beginPath(); g.arc(cx, cy, 265, 0, Math.PI * 2); g.fill();
+          drawFallbackMark();
+          tex.needsUpdate = true;
+        };
+        img.src = p.logo;
+      }
+      return tex;
+    }
+    function buildFrames() {
+      frameSpecs.forEach(({ p, i, pos, cam }) => {
+        const grp = new THREE.Group();
+        grp.position.copy(pos);
+        grp.rotation.y = Math.atan2(cam.x - pos.x, cam.z - pos.z);
+        const W = 3.6, H = 2.25;
+        grp.add(box(W + 0.24, H + 0.24, 0.12, white));
+        const mat = new THREE.MeshStandardMaterial({ map: projectTexture(p, i), roughness: 0.9 });
+        if (p.image) new THREE.TextureLoader().load(p.image, (t) => { t.colorSpace = THREE.SRGBColorSpace; mat.map = t; mat.needsUpdate = true; });
+        const pic = new THREE.Mesh(new THREE.PlaneGeometry(W, H), mat);
+        pic.position.z = 0.065;
+        grp.add(pic);
+        // stand
+        const stand = box(0.08, pos.y - H / 2, 0.08, dark);
+        stand.position.set(0, -(pos.y - H / 2) / 2 - H / 2 - 0.12, -0.1);
+        const base = box(1.2, 0.06, 0.6, offWhite); base.position.set(0, -pos.y + 0.03, -0.1);
+        grp.add(stand, base);
+        scene.add(grp);
+        frames.push({ grp, baseY: pos.y, i });
+      });
+    }
+
+    // ── Skills cluster ───────────────────────
+    const skills = new THREE.Group();
+    skills.position.set(2.8, 3, SK_Z);
+    scene.add(skills);
+    const allSkills = S.skills.flatMap((g) => g.items).slice(0, 28);
+    const shapes = [
+      new THREE.BoxGeometry(0.32, 0.32, 0.32),
+      new THREE.SphereGeometry(0.2, 32, 24),
+      new THREE.OctahedronGeometry(0.24),
+      new THREE.TorusGeometry(0.16, 0.06, 16, 48),
+      new THREE.IcosahedronGeometry(0.22),
+    ];
+    const skillBits = [];
+    const N = Math.max(allSkills.length, 14);
+    for (let i = 0; i < N; i++) {
+      const y = 1 - (i / (N - 1)) * 2, r = Math.sqrt(1 - y * y), th = i * 2.39996;
+      const m = mesh(shapes[i % shapes.length], i % 7 === 3 ? dark : white);
+      m.position.set(Math.cos(th) * r * 2.2, y * 2.2, Math.sin(th) * r * 2.2);
+      m.userData.spin = 0.3 + rnd() * 0.8;
+      skills.add(m); skillBits.push(m);
+    }
+    const core = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.IcosahedronGeometry(1.1, 1)), new THREE.LineBasicMaterial({ color: 0x9a9a96 }));
+    skills.add(core);
+    const coreSolid = mesh(new THREE.IcosahedronGeometry(0.6, 0), white);
+    skills.add(coreSolid);
+
+    // ── Experience timeline sculpture (right) ─
+    const pillars = [];
+    const milestones = S.experience;
+    const exZStart = EX_Z - 1;
+    const exStep = 4.2;
+    const exMidZ = exZStart - ((Math.max(milestones.length, 1) - 1) * exStep) / 2;
+    const exSpan = Math.max(milestones.length - 1, 1) * exStep + 3.0;
+    const exPlinth = box(1.85, 0.14, exSpan, offWhite);
+    exPlinth.position.set(5.4, 0.07, exMidZ);
+    const exRail = box(0.035, 0.025, exSpan - 1.0, dark);
+    exRail.position.set(5.4, 0.15, exMidZ);
+    scene.add(exPlinth, exRail);
+
+    const cageGeo = new THREE.EdgesGeometry(new THREE.BoxGeometry(0.68, 0.68, 0.68));
+    const cageMat = new THREE.LineBasicMaterial({ color: 0x7a7a76 });
+    const stemMat = new THREE.MeshBasicMaterial({ color: 0x9a9a96 });
+    const collarGeo = new THREE.EdgesGeometry(new THREE.BoxGeometry(1.04, 0.04, 1.04));
+    const ringGeoA = new THREE.TorusGeometry(0.68, 0.015, 12, 72);
+    const ringGeoB = new THREE.TorusGeometry(0.86, 0.012, 12, 72);
+
+    milestones.forEach((e, i) => {
+      const h = 1.5 + (milestones.length - i) * 0.75;
+      const z = exZStart - i * exStep;
+      const p = box(0.9, h, 0.9, white);
+      p.position.set(5.4, h / 2 + 0.14, z);
+      const baseCap = box(1.12, 0.06, 1.12, offWhite);
+      baseCap.position.set(5.4, 0.17, z);
+      const topCap = box(0.98, 0.045, 0.98, offWhite);
+      topCap.position.set(5.4, h + 0.14, z);
+      const collar = new THREE.LineSegments(collarGeo, cageMat);
+      collar.position.set(5.4, 0.4, z);
+
+      const node = new THREE.Group();
+      node.position.set(5.4, h + 1.05, z);
+      const coreMesh = mesh(
+        i === 0 ? new THREE.OctahedronGeometry(0.28, 0) : new THREE.BoxGeometry(0.42, 0.42, 0.42),
+        i === 0 ? dark : white
+      );
+      const cage = new THREE.LineSegments(cageGeo, cageMat);
+      const ringA = mesh(ringGeoA, dark, { cast: false });
+      ringA.rotation.set(1.05 + i * 0.25, 0.4 * i, 0);
+      node.add(coreMesh, cage, ringA);
+
+      let ringB = null, satPivot = null;
+      if (i === 0) {
+        ringB = mesh(ringGeoB, dark, { cast: false });
+        ringB.rotation.set(-0.65, 0.5, 0.35);
+        satPivot = new THREE.Group();
+        const sat = mesh(new THREE.SphereGeometry(0.065, 16, 12), dark);
+        sat.position.set(0.86, 0, 0);
+        satPivot.add(sat);
+        ringB.add(satPivot);
+        node.add(ringB);
+      }
+
+      const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.01, 0.01, 0.72, 8), stemMat);
+      stem.position.set(5.4, h + 0.52, z);
+
+      scene.add(p, baseCap, topCap, collar, stem, node);
+      pillars.push({ node, coreMesh, cage, ringA, ringB, satPivot, collar, stem, baseY: h + 1.05, h, z });
+    });
+
+    // Live kinetic spline + travelling milestone pulses
+    const CURVE_PTS = 48;
+    const tmpCurvePt = V(0, 0, 0);
+    const ctrlPts = [...pillars].reverse().map((p) => p.node.position.clone());
+    const exCurve = ctrlPts.length >= 2 ? new THREE.CatmullRomCurve3(ctrlPts) : null;
+    const exLinePos = new Float32Array(CURVE_PTS * 3);
+    const exLineGeo = new THREE.BufferGeometry();
+    exLineGeo.setAttribute("position", new THREE.BufferAttribute(exLinePos, 3));
+    const exLine = exCurve ? new THREE.Line(exLineGeo, new THREE.LineBasicMaterial({ color: 0xa8a8a4 })) : null;
+    const exPulses = [];
+    if (exLine) {
+      scene.add(exLine);
+      for (let k = 0; k < 2; k++) {
+        const pulse = mesh(new THREE.SphereGeometry(0.075, 16, 12), k === 0 ? dark : white);
+        scene.add(pulse);
+        exPulses.push({ mesh: pulse, offset: k * 0.5 });
+      }
+    }
+
+    // ── Contact portal ───────────────────────
+    const portal = new THREE.Group();
+    portal.position.set(0, 3.3, C_Z);
+    scene.add(portal);
+    const pRing = mesh(new THREE.TorusGeometry(3.2, 0.2, 32, 160), white);
+    const pRing2 = mesh(new THREE.TorusGeometry(3.75, 0.025, 12, 160), dark);
+    const pRing3 = mesh(new THREE.TorusGeometry(2.7, 0.02, 12, 160), dark);
+    const pGlow = new THREE.Mesh(new THREE.CircleGeometry(3.1, 64), new THREE.MeshBasicMaterial({ map: glowTex, transparent: true, opacity: 0.95, depthWrite: false }));
+    portal.add(pGlow, pRing, pRing2, pRing3);
+    const pBase = box(9, 0.18, 3, offWhite); pBase.position.set(0, 0.09, C_Z);
+    scene.add(pBase);
+
+    // Dust particles
+    const dustCount = isMobile ? 500 : 1100;
+    const dustPos = new Float32Array(dustCount * 3);
+    for (let i = 0; i < dustCount; i++) {
+      dustPos[i * 3] = (rnd() - 0.5) * 40;
+      dustPos[i * 3 + 1] = rnd() * 12;
+      dustPos[i * 3 + 2] = 14 - rnd() * (pathLen + 24);
+    }
+    const dustGeo = new THREE.BufferGeometry();
+    dustGeo.setAttribute("position", new THREE.BufferAttribute(dustPos, 3));
+    const dust = new THREE.Points(dustGeo, new THREE.PointsMaterial({ color: 0x8c8c88, size: 0.035, transparent: true, opacity: 0.55, depthWrite: false }));
+    scene.add(dust);
+
+    // Text that needs the web fonts: wait for them, then draw (with fallback timeout)
+    Promise.race([document.fonts.ready, new Promise((r) => setTimeout(r, 2500))]).then(() => {
+      floorText("ABOUT", ABOUT_Z + 13);
+      floorText("PROJECTS", P0 + 13, 6.6);
+      floorText("SKILLS", SK_Z + 17);
+      floorText("EXPERIENCE", EX_Z + 17, 7);
+      floorText("CONTACT", C_Z + 21);
+      buildFrames();
+      setTimeout(() => document.getElementById("loader").classList.add("done"), 350);
+    });
+
+    // ═════════════════════════════════════════════════════════
+    //  4. LOOP
+    // ═════════════════════════════════════════════════════════
+    let targetU = 0, curU = 0;
+    const mouse = { x: 0, y: 0, sx: 0, sy: 0 };
+    const readScroll = () => { targetU = clamp01(scrollY / maxScroll()) * TOTAL; };
+    addEventListener("scroll", () => { readScroll(); setMobileMenu(false); }, { passive: true });
+    addEventListener("pointermove", (e) => {
+      if (e.pointerType === "touch") return;
+      mouse.x = e.clientX / innerWidth - 0.5;
+      mouse.y = e.clientY / innerHeight - 0.5;
+    });
+    addEventListener("resize", () => {
+      const aspect = innerWidth / innerHeight;
+      const nextPortrait = isPortrait();
+      camera.aspect = aspect;
+      camera.fov = getFov(aspect);
+      camera.updateProjectionMatrix();
+      renderer.setPixelRatio(Math.min(devicePixelRatio, nextPortrait ? 1.5 : 2));
+      renderer.setSize(innerWidth, innerHeight);
+      if (nextPortrait !== portraitMode) {
+        const prevRatio = TOTAL ? targetU / TOTAL : 0;
+        portraitMode = nextPortrait;
+        buildTimeline(portraitMode);
+        updateScrollHeight();
+        window.scrollTo(0, prevRatio * maxScroll());
+      }
+      readScroll();
+    });
+    readScroll();
+    curU = targetU;
+
+    const tmpPos = V(0, 0, 0), tmpLook = V(0, 0, 0), look = V(0, 2, 0);
+    function sample(u) {
+      if (u <= keys[0].u) { tmpPos.copy(keys[0].pos); tmpLook.copy(keys[0].look); return; }
+      for (let i = 1; i < keys.length; i++) {
+        const k0 = keys[i - 1], k1 = keys[i];
+        if (u <= k1.u) {
+          const t = smooth((u - k0.u) / (k1.u - k0.u));
+          tmpPos.lerpVectors(k0.pos, k1.pos, t);
+          tmpLook.lerpVectors(k0.look, k1.look, t);
+          return;
+        }
+      }
+      const k = keys[keys.length - 1];
+      tmpPos.copy(k.pos); tmpLook.copy(k.look);
+    }
+
+    const bottomSheetMQ = matchMedia("(max-width: 820px) and (orientation: portrait), (max-width: 560px) and (min-height: 521px)");
+    function updatePanels(u) {
+      const f = 0.45;
+      let activeNav = null;
+      for (const s of sections) {
+        const o = clamp01((u - (s.a - f)) / f) * clamp01((s.b + f - u) / f);
+        const enter = 1 - clamp01((u - (s.a - f)) / f); // 1 → 0 while entering
+        const leave = 1 - clamp01((s.b + f - u) / f);   // 0 → 1 while leaving
+        const dy = (enter * 40 - leave * 40).toFixed(1);
+        const el = s.el;
+        el.style.opacity = o.toFixed(3);
+        el.style.visibility = o > 0.001 ? "visible" : "hidden";
+        el.classList.toggle("live", o > 0.5);
+        if (s.id === "hero") el.style.transform = `translateY(${(-leave * 60).toFixed(1)}px)`;
+        else if (bottomSheetMQ.matches) el.style.transform = `translateY(${dy}px)`;
+        else if (s.side === "center") el.style.transform = `translate(-50%, ${dy}px)`;
+        else el.style.transform = `translateY(calc(-50% + ${dy}px))`;
+        if (s.nav && u >= (s.navAt ?? s.a) - 1.2) activeNav = s;
+      }
+      const hintO = 1 - clamp01(u / 0.4);
+      hint.style.opacity = hintO.toFixed(3);
+      hint.style.pointerEvents = hintO > 0.1 ? "auto" : "none";
+      if (activeNav) mobileNavLabel.textContent = activeNav.nav;
+      for (const s of navSections) {
+        const on = s === activeNav;
+        s.navBtn.classList.toggle("active", on);
+        s.mobileBtn.classList.toggle("active", on);
+        s.dot.classList.toggle("active", on);
+      }
+    }
+
+    const railFill = document.getElementById("rail-fill");
+    const clock = new THREE.Clock();
+    function frame() {
+      const dt = Math.min(clock.getDelta(), 0.05);
+      const t = clock.elapsedTime;
+      curU += (targetU - curU) * (1 - Math.exp(-dt * 4.5));
+      if (Math.abs(targetU - curU) < 0.0005) curU = targetU;
+
+      // camera
+      sample(curU);
+      mouse.sx += (mouse.x - mouse.sx) * 0.05;
+      mouse.sy += (mouse.y - mouse.sy) * 0.05;
+      camera.position.set(tmpPos.x + mouse.sx * 0.5, tmpPos.y - mouse.sy * 0.25 + Math.sin(t * 0.6) * 0.03, tmpPos.z);
+      look.copy(tmpLook); look.x += mouse.sx * 0.8; look.y -= mouse.sy * 0.4;
+      camera.lookAt(look);
+
+      // sun follows the camera so shadows are always crisp nearby
+      sun.position.set(camera.position.x + 9, 15, camera.position.z + 7);
+      sun.target.position.set(camera.position.x, 0, camera.position.z - 9);
+
+      // door
+      const open = smooth(clamp01((curU - DOOR_A) / (DOOR_B - DOOR_A)));
+      doorPivot.rotation.y = open * 1.95;
+
+      // about
+      orb.position.y = 2.6 + Math.sin(t * 1.1) * 0.12;
+      ring.position.y = ring2.position.y = orb.position.y;
+      ring.rotation.set(1.1 + Math.sin(t * 0.4) * 0.2, t * 0.5, 0);
+      ring2.rotation.set(0.4, -t * 0.3, 0.6);
+      cube.rotation.y = 0.6 + t * 0.2;
+
+      // frames bob
+      for (const fr of frames) fr.grp.position.y = fr.baseY + Math.sin(t * 0.9 + fr.i) * 0.05;
+
+      // skills
+      skills.rotation.y = t * 0.15;
+      skills.rotation.x = Math.sin(t * 0.2) * 0.15;
+      core.rotation.y = -t * 0.3;
+      for (const b of skillBits) { b.rotation.x += dt * b.userData.spin; b.rotation.y += dt * b.userData.spin * 0.7; }
+
+      // experience timeline sculpture
+      pillars.forEach((p, i) => {
+        const bob = Math.sin(t * 1.15 + i * 1.1) * 0.12;
+        p.node.position.y = p.baseY + bob;
+        p.stem.scale.y = (0.72 + bob) / 0.72;
+        p.stem.position.y = p.h + 0.16 + (0.72 + bob) / 2;
+        p.coreMesh.rotation.y = t * (0.55 + i * 0.15) + i;
+        p.coreMesh.rotation.x = Math.sin(t * 0.7 + i) * 0.25;
+        p.cage.rotation.y = -t * 0.35 + i;
+        p.cage.rotation.z = Math.cos(t * 0.5 + i) * 0.18;
+        p.ringA.rotation.x = 1.05 + Math.sin(t * 0.45 + i) * 0.22;
+        p.ringA.rotation.y = t * 0.42 + i;
+        if (p.ringB) {
+          p.ringB.rotation.x = -0.65 + Math.cos(t * 0.35) * 0.18;
+          p.ringB.rotation.y = -t * 0.32;
+          p.satPivot.rotation.z = t * 1.4;
+        }
+        const wave = 0.5 + 0.5 * Math.sin(t * 0.85 - i * 0.9);
+        p.collar.position.y = 0.28 + wave * (p.h - 0.35);
+      });
+      if (exCurve) {
+        for (let i = 0; i < pillars.length; i++) {
+          ctrlPts[i].copy(pillars[pillars.length - 1 - i].node.position);
+        }
+        const posArr = exLineGeo.attributes.position.array;
+        for (let s = 0; s < CURVE_PTS; s++) {
+          exCurve.getPoint(s / (CURVE_PTS - 1), tmpCurvePt);
+          posArr[s * 3] = tmpCurvePt.x;
+          posArr[s * 3 + 1] = tmpCurvePt.y;
+          posArr[s * 3 + 2] = tmpCurvePt.z;
+        }
+        exLineGeo.attributes.position.needsUpdate = true;
+        for (const ep of exPulses) {
+          const u = (t * 0.22 + ep.offset) % 1;
+          exCurve.getPoint(u, ep.mesh.position);
+        }
+      }
+
+      // portal
+      pRing2.rotation.set(Math.sin(t * 0.3) * 0.5, t * 0.4, 0);
+      pRing3.rotation.set(t * 0.35, Math.cos(t * 0.25) * 0.5, 0);
+      pGlow.material.opacity = 0.85 + Math.sin(t * 1.5) * 0.1;
+
+      dust.rotation.y = Math.sin(t * 0.05) * 0.02;
+      dust.position.y = Math.sin(t * 0.3) * 0.15;
+
+      updatePanels(curU);
+      const pct = `${(curU / TOTAL) * 100}%`;
+      railFill.style.height = pct;
+      mobileProgressFill.style.width = pct;
+
+      renderer.render(scene, camera);
+      requestAnimationFrame(frame);
+    }
+    requestAnimationFrame(frame);
+  </script>
+</body>
+</html>
