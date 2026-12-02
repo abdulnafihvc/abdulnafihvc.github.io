@@ -68,7 +68,9 @@
     const SK_Z = lastZ - 24;
     const EX_Z = SK_Z - 22;
     const C_Z = EX_Z - 30;
-    const PATH_END = C_Z - 8;
+    const EXIT_Z = C_Z - 28;
+    const VISTA_Z = EXIT_Z - 11.5;
+    const PATH_END = EXIT_Z;
 
     const sections = [
       { id: "hero", nav: "Home", side: "center" },
@@ -81,6 +83,7 @@
       { id: "skills", nav: "Skills", side: "left" },
       { id: "experience", nav: "Experience", side: "left" },
       { id: "contact", nav: "Contact", side: "center" },
+      { id: "vista", nav: "Vista", side: "center" },
     ];
     const sectionMap = Object.fromEntries(sections.map((s) => [s.id, s]));
     const frameSpecs = S.projects.map((p, i) => ({
@@ -94,6 +97,8 @@
     const isPortrait = () => innerWidth / innerHeight < 0.85;
     let portraitMode = isPortrait();
     let keys = [], DOOR_A = 0.35, DOOR_B = 1.25, TOTAL = 1;
+    let PORTAL_ENTER_U = 0, SPIRAL_A = 0, SPIRAL_B = 0;
+    let EXIT_DOOR_A = 0, EXIT_DOOR_B = 0, OUT_A = 0, OUT_B = 0, VISTA_A = 0;
 
     function buildTimeline(portrait) {
       keys = [];
@@ -163,9 +168,34 @@
       const ctA = U;
       key(1.2, portrait ? [0, 2.3, C_Z + 20] : [0, 2.2, C_Z + 22],
                portrait ? [0, 0.2, C_Z] : [0, 1.6, C_Z]);
-      key(0.4, portrait ? [0, 2.3, C_Z + 19.5] : [0, 2.2, C_Z + 21.5],
-               portrait ? [0, 0.2, C_Z] : [0, 1.6, C_Z]);
-      setRange("contact", ctA, U + 5);
+      key(0.55, portrait ? [0, 2.3, C_Z + 19.5] : [0, 2.2, C_Z + 21.5],
+                portrait ? [0, 0.2, C_Z] : [0, 1.6, C_Z]);
+      setRange("contact", ctA, U);
+
+      // Approach & spiral through the spinning portal rings
+      PORTAL_ENTER_U = U;
+      key(1.0, portrait ? [0, 2.95, C_Z + 9.5] : [0, 3.05, C_Z + 9.5],
+               [0, 3.3, C_Z - 14]);
+      SPIRAL_A = U;
+      key(2.5, [0, 2.5, EXIT_Z + 9.5], [0, 2.6, EXIT_Z - 20]);
+      SPIRAL_B = U;
+
+      // Approach & swing open the exit doors
+      EXIT_DOOR_A = U - 0.35;
+      key(1.1, [0, 2.3, EXIT_Z + 3.6], [0, 2.5, EXIT_Z - 30]);
+      EXIT_DOOR_B = U + 0.15;
+
+      // Step outside onto the cliffside mountain overlook
+      OUT_A = U - 0.2;
+      key(1.2, [0, 2.45, EXIT_Z - 4.2], portrait ? [0, 2.5, EXIT_Z - 135] : [0, 3.8, EXIT_Z - 145]);
+      OUT_B = U + 0.35;
+
+      VISTA_A = U;
+      key(1.3, portrait ? [0, 3.1, VISTA_Z + 1.5] : [0, 3.2, VISTA_Z],
+               portrait ? [0, 2.2, EXIT_Z - 175] : [0, 3.4, EXIT_Z - 185]);
+      key(0.4, portrait ? [0, 3.15, VISTA_Z + 1.1] : [0, 3.25, VISTA_Z - 0.4],
+               portrait ? [0, 2.2, EXIT_Z - 175] : [0, 3.4, EXIT_Z - 185]);
+      setRange("vista", VISTA_A, U + 5, VISTA_A + 0.25);
 
       TOTAL = U;
     }
@@ -243,18 +273,27 @@
       ${phoneHref ? `<div class="contact-phone"><a href="${esc(phoneHref)}">${esc(S.contact.phone)}</a></div>` : ""}
       <div class="socials">${S.contact.socials.map((s) => `<a class="pill" href="${esc(s.url)}" target="_blank" rel="noopener">${esc(s.label)} ↗</a>`).join("")}</div>
       <div class="footer-note">© ${new Date().getFullYear()} ${esc(S.name)}. Designed &amp; built with care.</div>`;
+    const isTouchDevice = matchMedia("(hover: none) and (pointer: coarse)").matches;
+    html.vista = `
+      <div class="vista-meta">
+        <span class="vista-tag">06 / Alpine Vista</span>
+        <span class="vista-hint">${isTouchDevice ? "Drag to look around" : "Move cursor to look around"}</span>
+      </div>
+      <div class="vista-actions">
+        <button class="pill pill-link" type="button" data-goto-section="contact">← Contact</button>
+        <button class="pill pill-link vista-top" type="button" data-goto-section="hero">↑ Top</button>
+      </div>`;
 
     sections.forEach((s) => {
       const el = document.createElement("section");
       el.id = s.id;
-      el.className = s.id === "hero" ? "hero" : `panel ${s.side}${s.id === "contact" ? " contact" : ""}`;
+      el.className = s.id === "hero" ? "hero" : s.id === "vista" ? "vista-hud" : `panel ${s.side}${s.id === "contact" ? " contact" : ""}`;
       el.innerHTML = html[s.id];
       panelsEl.appendChild(el);
       s.el = el;
     });
     const hint = document.createElement("div");
     hint.className = "scroll-hint";
-    const isTouchDevice = matchMedia("(hover: none) and (pointer: coarse)").matches;
     hint.innerHTML = `${isTouchDevice ? "Swipe up to open" : "Scroll to open"}<div class="scroll-line"></div>`;
     hint.onclick = () => goTo(sectionMap.about.a);
     panelsEl.appendChild(hint);
@@ -345,17 +384,19 @@
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
     const BG = new THREE.Color("#f3f3f1");
+    const OUT_BG = new THREE.Color("#dce9f4");
     const scene = new THREE.Scene();
-    scene.background = BG;
-    scene.fog = new THREE.Fog(BG, 16, 72);
+    scene.background = BG.clone();
+    scene.fog = new THREE.Fog(BG.clone(), 16, 72);
 
     const getFov = (aspect) => (aspect < 0.85 ? Math.min(68, Math.max(54, 45 + (0.85 - aspect) * 52)) : 45);
-    const camera = new THREE.PerspectiveCamera(getFov(innerWidth / innerHeight), innerWidth / innerHeight, 0.1, 200);
+    const camera = new THREE.PerspectiveCamera(getFov(innerWidth / innerHeight), innerWidth / innerHeight, 0.1, 720);
     camera.position.copy(keys[0].pos);
 
     // Lights
-    scene.add(new THREE.HemisphereLight(0xffffff, 0xd9d9d6, 2.0));
-    scene.add(new THREE.AmbientLight(0xffffff, 0.55));
+    const hemiLight = new THREE.HemisphereLight(0xffffff, 0xd9d9d6, 2.0);
+    const ambientLight = new THREE.AmbientLight(0xffffff, 0.55);
+    scene.add(hemiLight, ambientLight);
     const sun = new THREE.DirectionalLight(0xffffff, 2.3);
     sun.castShadow = true;
     sun.shadow.mapSize.set(isMobile ? 1024 : 2048, isMobile ? 1024 : 2048);
@@ -378,13 +419,13 @@
     };
     const box = (w, h, d, mat, opts) => mesh(new THREE.BoxGeometry(w, h, d), mat, opts);
 
-    // Floor + grid
-    const floor = mesh(new THREE.PlaneGeometry(400, 400), white, { cast: false });
+    // Floor + grid (ends cleanly at EXIT_Z so mountain valleys drop below cleanly)
+    const floor = mesh(new THREE.PlaneGeometry(400, 350), white, { cast: false });
     floor.rotation.x = -Math.PI / 2;
-    floor.position.z = -80;
+    floor.position.z = EXIT_Z + 175;
     scene.add(floor);
-    const grid = new THREE.GridHelper(400, 200, 0xe0e0dd, 0xe8e8e5);
-    grid.position.set(0, 0.002, -80);
+    const grid = new THREE.GridHelper(340, 170, 0xe0e0dd, 0xe8e8e5);
+    grid.position.set(0, 0.002, EXIT_Z + 170);
     grid.material.transparent = true; grid.material.opacity = 0.55;
     scene.add(grid);
 
@@ -455,19 +496,19 @@
       }
     }
     // giant colonnade
-    for (let z = -10; z > PATH_END - 10; z -= 12) {
+    for (let z = -10; z > EXIT_Z + 6; z -= 12) {
       for (const x of [-11, 11]) {
         const col = box(1.2, 16, 1.2, white); col.position.set(x, 8, z);
         scene.add(col);
       }
     }
-    // distant monoliths for scale
+    // distant monoliths for scale (kept strictly inside the gallery wall)
     const rnd = (() => { let s = 7; return () => (s = (s * 16807) % 2147483647) / 2147483647; })();
-    for (let i = 0; i < 26; i++) {
+    for (let i = 0; i < 24; i++) {
       const side = i % 2 ? 1 : -1;
       const h = 4 + rnd() * 18;
       const m = box(1 + rnd() * 3, h, 1 + rnd() * 3, white);
-      m.position.set(side * (18 + rnd() * 30), h / 2, -10 - rnd() * (pathLen + 20));
+      m.position.set(side * (18 + rnd() * 30), h / 2, -10 - rnd() * (pathLen - 20));
       m.rotation.y = rnd() * Math.PI;
       scene.add(m);
     }
@@ -694,25 +735,468 @@
       }
     }
 
-    // ── Contact portal ───────────────────────
+    // ── Contact portal + spinning vortex tunnel ─
     const portal = new THREE.Group();
     portal.position.set(0, 3.3, C_Z);
     scene.add(portal);
     const pRing = mesh(new THREE.TorusGeometry(3.2, 0.2, 32, 160), white);
     const pRing2 = mesh(new THREE.TorusGeometry(3.75, 0.025, 12, 160), dark);
     const pRing3 = mesh(new THREE.TorusGeometry(2.7, 0.02, 12, 160), dark);
-    const pGlow = new THREE.Mesh(new THREE.CircleGeometry(3.1, 64), new THREE.MeshBasicMaterial({ map: glowTex, transparent: true, opacity: 0.95, depthWrite: false }));
+    const pGlow = new THREE.Mesh(new THREE.CircleGeometry(3.1, 64), new THREE.MeshBasicMaterial({ map: glowTex, transparent: true, opacity: 0.95, depthWrite: false, side: THREE.DoubleSide }));
     portal.add(pGlow, pRing, pRing2, pRing3);
     const pBase = box(9, 0.18, 3, offWhite); pBase.position.set(0, 0.09, C_Z);
     scene.add(pBase);
 
-    // Dust particles
-    const dustCount = isMobile ? 500 : 1100;
+    // Spinning architectural rings forming the portal passage to the exit door
+    const tunnelRings = [];
+    const tickGeo = new THREE.SphereGeometry(0.065, 12, 10);
+    for (let i = 0; i < 5; i++) {
+      const z = C_Z - 4.2 - i * 3.3;
+      const r = 3.35 - i * 0.08;
+      const grp = new THREE.Group();
+      grp.position.set(0, 3.15 - i * 0.12, z);
+      const outer = mesh(new THREE.TorusGeometry(r, 0.09, 20, 120), white);
+      const track = mesh(new THREE.TorusGeometry(r - 0.32, 0.018, 10, 120), dark, { cast: false });
+      const arc = new THREE.Mesh(new THREE.TorusGeometry(r + 0.28, 0.02, 10, 72, Math.PI * 0.72), dark);
+      arc.rotation.z = i * 1.1;
+      for (let k = 0; k < 2; k++) {
+        const node = mesh(tickGeo, dark);
+        const a = k * Math.PI + i * 0.9;
+        node.position.set(Math.cos(a) * (r - 0.32), Math.sin(a) * (r - 0.32), 0);
+        track.add(node);
+      }
+      grp.add(outer, track, arc);
+      scene.add(grp);
+      tunnelRings.push({ grp, track, arc, speed: (i % 2 === 0 ? 1 : -1) * (0.45 + i * 0.08), baseRot: i * 0.7 });
+    }
+    for (const x of [-2.6, 2.6]) {
+      const post = mesh(postGeo, dark); post.position.set(x, 0.55, EXIT_Z + 5.5);
+      const cap = new THREE.Mesh(capGeo, capMat); cap.position.set(x, 1.12, EXIT_Z + 5.5);
+      scene.add(post, cap);
+    }
+
+    // ── Exit Wall + Twin Doors ────────────────
+    const EDW = 3.2, EDH = 4.6, EWALL_H = 82;
+    const ewl = box(160, EWALL_H, 0.5, white, wallOpts); ewl.position.set(-(EDW / 2 + 80), EWALL_H / 2 - 18, EXIT_Z);
+    const ewr = box(160, EWALL_H, 0.5, white, wallOpts); ewr.position.set(EDW / 2 + 80, EWALL_H / 2 - 18, EXIT_Z);
+    const ewt = box(EDW, EWALL_H - EDH - 18, 0.5, white, wallOpts); ewt.position.set(0, EDH + (EWALL_H - EDH - 18) / 2, EXIT_Z);
+    scene.add(ewl, ewr, ewt);
+
+    const eFj = 0.22, eFd = 0.78;
+    const eJambL = box(eFj, EDH + eFj, eFd, offWhite); eJambL.position.set(-(EDW / 2 + eFj / 2), (EDH + eFj) / 2, EXIT_Z);
+    const eJambR = box(eFj, EDH + eFj, eFd, offWhite); eJambR.position.set(EDW / 2 + eFj / 2, (EDH + eFj) / 2, EXIT_Z);
+    const eHeader = box(EDW + eFj * 2, eFj, eFd, offWhite); eHeader.position.set(0, EDH + eFj / 2, EXIT_Z);
+    const eStep = box(EDW + 1.8, 0.08, 2.2, offWhite); eStep.position.set(0, 0.04, EXIT_Z);
+    const eSill = box(EDW + 1.2, 20, 0.7, white, wallOpts); eSill.position.set(0, -10, EXIT_Z);
+    scene.add(eJambL, eJambR, eHeader, eStep, eSill);
+
+    const exitDoorLPivot = new THREE.Group();
+    exitDoorLPivot.position.set(-EDW / 2, 0, EXIT_Z);
+    const exitDoorRPivot = new THREE.Group();
+    exitDoorRPivot.position.set(EDW / 2, 0, EXIT_Z);
+    scene.add(exitDoorLPivot, exitDoorRPivot);
+
+    const buildExitLeaf = (pivot, dir) => {
+      const lw = EDW / 2 - 0.015;
+      const leaf = new THREE.Group();
+      leaf.position.set(dir * (EDW / 4), EDH / 2, 0);
+      pivot.add(leaf);
+      leaf.add(box(lw, EDH - 0.02, 0.12, white));
+      for (const side of [1, -1]) {
+        for (const [h, y] of [[1.75, -1.05], [1.75, 1.05]]) {
+          const inset = box(lw - 0.44, h, 0.03, offWhite);
+          inset.position.set(0, y, side * 0.07);
+          leaf.add(inset);
+        }
+        const knob = mesh(new THREE.SphereGeometry(0.065, 20, 14), dark);
+        knob.position.set(dir * (lw / 2 - 0.18), -0.08, side * 0.13);
+        const stem = mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.08, 10), dark);
+        stem.rotation.x = Math.PI / 2;
+        stem.position.set(dir * (lw / 2 - 0.18), -0.08, side * 0.09);
+        leaf.add(knob, stem);
+      }
+    };
+    buildExitLeaf(exitDoorLPivot, 1);
+    buildExitLeaf(exitDoorRPivot, -1);
+
+    // ── Cliffside Architectural Overlook Terrace ─
+    const TERRACE_D = 13.8, TERRACE_W = 12.8;
+    const deck = box(TERRACE_W, 0.42, TERRACE_D, white);
+    deck.position.set(0, -0.21, EXIT_Z - TERRACE_D / 2);
+    const deckPath = box(4.4, 0.08, TERRACE_D - 0.8, offWhite, { cast: false });
+    deckPath.position.set(0, 0.04, EXIT_Z - (TERRACE_D - 0.8) / 2);
+    scene.add(deck, deckPath);
+    for (const x of [-2.2, 2.2]) {
+      const tEdge = box(0.025, 0.012, TERRACE_D - 0.8, lineMat, { cast: false, receive: false });
+      tEdge.position.set(x, 0.085, EXIT_Z - (TERRACE_D - 0.8) / 2);
+      scene.add(tEdge);
+    }
+    // Cantilevered support ribs under the deck
+    for (const x of [-4.2, 0, 4.2]) {
+      const strut = box(0.45, 0.65, 11.5, offWhite);
+      strut.position.set(x, -2.8, EXIT_Z - 4.8);
+      strut.rotation.x = 0.46;
+      scene.add(strut);
+    }
+    // Minimalist dark perimeter railing
+    const RH = 1.04, rFrontZ = EXIT_Z - TERRACE_D + 0.18;
+    const railTopF = box(TERRACE_W - 0.24, 0.04, 0.045, dark); railTopF.position.set(0, RH, rFrontZ);
+    const railMidF = box(TERRACE_W - 0.24, 0.018, 0.018, dark, { cast: false }); railMidF.position.set(0, RH * 0.52, rFrontZ);
+    scene.add(railTopF, railMidF);
+    for (const side of [-1, 1]) {
+      const rx = side * (TERRACE_W / 2 - 0.16);
+      const railTopS = box(0.045, 0.04, TERRACE_D - 0.36, dark); railTopS.position.set(rx, RH, EXIT_Z - TERRACE_D / 2);
+      const railMidS = box(0.018, 0.018, TERRACE_D - 0.36, dark, { cast: false }); railMidS.position.set(rx, RH * 0.52, EXIT_Z - TERRACE_D / 2);
+      scene.add(railTopS, railMidS);
+      for (let z = EXIT_Z - 0.6; z >= rFrontZ; z -= 2.1) {
+        const rp = box(0.035, RH, 0.035, dark); rp.position.set(rx, RH / 2, z);
+        scene.add(rp);
+      }
+    }
+    for (let x = -TERRACE_W / 2 + 1.6; x <= TERRACE_W / 2 - 1.6; x += 2.15) {
+      const rp = box(0.035, RH, 0.035, dark); rp.position.set(x, RH / 2, rFrontZ);
+      scene.add(rp);
+    }
+    for (const x of [-2.55, 2.55]) {
+      const post = mesh(postGeo, dark); post.position.set(x, 0.55, EXIT_Z - 6.8);
+      const cap = new THREE.Mesh(capGeo, capMat); cap.position.set(x, 1.12, EXIT_Z - 6.8);
+      scene.add(post, cap);
+    }
+
+    // ── 3D Mountain View (Alpine Vista) ─────────
+    const SUN_OUT_DIR = new THREE.Vector3(0.42, 0.27, -0.87).normalize();
+    const skyMat = new THREE.ShaderMaterial({
+      side: THREE.BackSide,
+      depthWrite: false,
+      fog: false,
+      uniforms: {
+        uOut: { value: 0 },
+        uIndoor: { value: BG },
+        uHorizon: { value: OUT_BG },
+        uSunDir: { value: SUN_OUT_DIR },
+      },
+      vertexShader: `
+        varying vec3 vDir;
+        void main() {
+          vDir = normalize(position);
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        }
+      `,
+      fragmentShader: `
+        uniform float uOut;
+        uniform vec3 uIndoor;
+        uniform vec3 uHorizon;
+        uniform vec3 uSunDir;
+        varying vec3 vDir;
+        void main() {
+          vec3 d = normalize(vDir);
+          float h = clamp(d.y, -0.35, 1.0);
+          vec3 zenith = vec3(0.145, 0.34, 0.62);
+          vec3 midSky = vec3(0.48, 0.66, 0.84);
+          vec3 nadir = uHorizon * 0.92;
+          vec3 sky = h >= 0.0
+            ? mix(uHorizon, mix(midSky, zenith, smoothstep(0.08, 0.72, h)), smoothstep(0.0, 0.30, h))
+            : mix(uHorizon, nadir, smoothstep(0.0, -0.35, h));
+          float sunDot = max(dot(d, uSunDir), 0.0);
+          sky += vec3(1.0, 0.82, 0.54) * pow(sunDot, 10.0) * 0.26;
+          sky += vec3(1.0, 0.94, 0.82) * pow(sunDot, 180.0) * 0.95;
+          gl_FragColor = vec4(mix(uIndoor, sky, uOut), 1.0);
+          #include <colorspace_fragment>
+        }
+      `,
+    });
+    const skyDome = new THREE.Mesh(new THREE.SphereGeometry(560, 40, 28), skyMat);
+    scene.add(skyDome);
+
+    // Deterministic 2D noise + ridged multifractal for sharp alpine peaks
+    const perm = new Uint8Array(512);
+    {
+      const p = new Uint8Array(256);
+      for (let i = 0; i < 256; i++) p[i] = i;
+      for (let i = 255; i > 0; i--) {
+        const j = Math.floor(rnd() * (i + 1));
+        const tmp = p[i]; p[i] = p[j]; p[j] = tmp;
+      }
+      for (let i = 0; i < 512; i++) perm[i] = p[i & 255];
+    }
+    const fade = (t) => t * t * t * (t * (t * 6 - 15) + 10);
+    const lerp = (a, b, t) => a + (b - a) * t;
+    const grad2 = (hash, x, y) => {
+      switch (hash & 7) {
+        case 0: return x + y;
+        case 1: return -x + y;
+        case 2: return x - y;
+        case 3: return -x - y;
+        case 4: return x * 1.4142;
+        case 5: return -x * 1.4142;
+        case 6: return y * 1.4142;
+        default: return -y * 1.4142;
+      }
+    };
+    function n2(x, y) {
+      const X = Math.floor(x) & 255, Y = Math.floor(y) & 255;
+      const xf = x - Math.floor(x), yf = y - Math.floor(y);
+      const u = fade(xf), v = fade(yf);
+      const aa = perm[perm[X] + Y], ab = perm[perm[X] + Y + 1];
+      const ba = perm[perm[X + 1] + Y], bb = perm[perm[X + 1] + Y + 1];
+      return lerp(
+        lerp(grad2(aa, xf, yf), grad2(ba, xf - 1, yf), u),
+        lerp(grad2(ab, xf, yf - 1), grad2(bb, xf - 1, yf - 1), u),
+        v
+      ) * 0.72;
+    }
+    function fbm(x, y, oct = 4) {
+      let sum = 0, amp = 0.5, freq = 1;
+      for (let i = 0; i < oct; i++) {
+        sum += n2(x * freq, y * freq) * amp;
+        freq *= 2.04; amp *= 0.5;
+      }
+      return sum;
+    }
+    function ridged(x, y, oct = 5) {
+      let sum = 0, amp = 0.55, freq = 1, w = 1;
+      for (let i = 0; i < oct; i++) {
+        let s = 1 - Math.abs(n2(x * freq, y * freq));
+        s = s * s * w;
+        w = clamp01(s * 1.85);
+        sum += s * amp;
+        freq *= 2.08; amp *= 0.48;
+        const nx = x * 0.8 - y * 0.6;
+        const ny = x * 0.6 + y * 0.8;
+        x = nx; y = ny;
+      }
+      return sum;
+    }
+
+    const LAKE_Y = -18.5;
+    function mountainHeight(wx, wz) {
+      const dz = EXIT_Z - wz; // distance outward past exit wall
+      if (dz <= 0) return -28;
+      const macroR = ridged(wx * 0.0095 + 3.7, dz * 0.0095 - 1.9, 5);
+      const detailR = ridged(wx * 0.026 - 6.2, dz * 0.026 + 4.1, 4);
+      const und = fbm(wx * 0.007 + 1.4, dz * 0.007 - 2.8, 3);
+
+      // Glacial winding valley down the center for the mirror lake
+      const valleyCenter = Math.sin(dz * 0.017) * 16 + Math.cos(dz * 0.009) * 8;
+      const valleyW = 28 + dz * 0.11;
+      const valleyMask = Math.exp(-Math.pow((wx - valleyCenter) / valleyW, 2));
+      const lakeFade = smooth(clamp01((dz - 14) / 28)) * (1 - smooth(clamp01((dz - 175) / 65)));
+
+      // Framing left/right ranges + dramatic hero peaks + distant skyline
+      const sideLift = smooth(clamp01((Math.abs(wx) - 24) / 68)) * smooth(clamp01((dz - 16) / 45)) * (1 - 0.35 * smooth(clamp01((dz - 230) / 120)));
+      const peakL = Math.exp(-(Math.pow((wx + 66) / 44, 2) + Math.pow((dz - 160) / 48, 2))) * 38;
+      const peakR = Math.exp(-(Math.pow((wx - 72) / 48, 2) + Math.pow((dz - 185) / 52, 2))) * 42;
+      const heroPeak = Math.exp(-(Math.pow((wx + 14) / 56, 2) + Math.pow((dz - 282) / 58, 2))) * 52;
+      const farPeakR = Math.exp(-(Math.pow((wx - 118) / 68, 2) + Math.pow((dz - 315) / 62, 2))) * 46;
+      const horizonWall = smooth(clamp01((dz - 220) / 130)) * (22 + macroR * 34);
+
+      let h = -22.5 + und * 6.5;
+      h += sideLift * (14 + macroR * 28 + detailR * 9);
+      h += (peakL + peakR + heroPeak + farPeakR) * (0.52 + macroR * 0.56 + detailR * 0.18);
+      h += horizonWall;
+      h = h * (1 - valleyMask * lakeFade * 0.88) - valleyMask * lakeFade * 4.5;
+
+      // Keep terrain safely below the cantilevered overlook deck near the exit wall
+      const cliffAnchor = Math.exp(-Math.pow(wx / 9.5, 2) - Math.pow((dz - 3.5) / 4.8, 2));
+      const nearWallCap = lerp(-0.55, 240, smooth(clamp01((dz - 11) / 22)));
+      h = Math.max(h, -24 + cliffAnchor * 23.4);
+      h = Math.min(h, nearWallCap);
+      return h;
+    }
+
+    const TERRAIN_W = 580, TERRAIN_D = 415;
+    const segX = isMobile ? 136 : 200;
+    const segZ = isMobile ? 110 : 165;
+    const tGeo = new THREE.PlaneGeometry(TERRAIN_W, TERRAIN_D, segX, segZ);
+    tGeo.rotateX(-Math.PI / 2);
+    const tPos = tGeo.attributes.position;
+    const zCenter = EXIT_Z - TERRAIN_D / 2 - 1.5;
+    for (let i = 0; i < tPos.count; i++) {
+      const wx = tPos.getX(i);
+      const wz = tPos.getZ(i) + zCenter;
+      tPos.setY(i, mountainHeight(wx, wz));
+    }
+    tGeo.computeVertexNormals();
+
+    const tNorm = tGeo.attributes.normal;
+    const tCols = new Float32Array(tPos.count * 3);
+    const cShore = new THREE.Color("#4f5d66");
+    const cPineDark = new THREE.Color("#294039");
+    const cPineLight = new THREE.Color("#476256");
+    const cRockDark = new THREE.Color("#4b5461");
+    const cRockLight = new THREE.Color("#6f7987");
+    const cSnowShade = new THREE.Color("#d5e2f0");
+    const cSnow = new THREE.Color("#f6f9fc");
+    const tmpCol = new THREE.Color();
+
+    for (let i = 0; i < tPos.count; i++) {
+      const wx = tPos.getX(i);
+      const wy = tPos.getY(i);
+      const wz = tPos.getZ(i) + zCenter;
+      const ny = tNorm.getY(i);
+      const nv = fbm(wx * 0.038 + 2.1, wz * 0.038 - 1.5, 3);
+      const snowLine = 11.5 + nv * 8.0 - (1 - ny) * 14.0;
+      const rockness = smooth(clamp01((0.72 - ny) / 0.26));
+
+      if (wy < LAKE_Y + 1.8) {
+        tmpCol.copy(cShore).lerp(cPineDark, smooth(clamp01((wy - (LAKE_Y - 1)) / 2.8)));
+      } else if (wy < 6.0 + nv * 4.5) {
+        tmpCol.copy(cPineDark).lerp(cPineLight, clamp01(0.35 + nv * 0.9));
+      } else {
+        tmpCol.copy(cPineLight).lerp(cRockLight, smooth(clamp01((wy - 6.0) / 12.0)));
+      }
+
+      // Exposed cliff rock on steep faces
+      const rockTone = tmpCol.clone().copy(cRockDark).lerp(cRockLight, clamp01(0.45 + nv * 0.8 + (wy / 70) * 0.35));
+      tmpCol.lerp(rockTone, rockness);
+
+      // Snow cap on peaks & gentle upper ledges
+      const snowAmt = smooth(clamp01((wy - snowLine) / 6.5)) * smooth(clamp01((ny - 0.44) / 0.24));
+      if (snowAmt > 0.001) {
+        const snowTarget = cSnowShade.clone().lerp(cSnow, smooth(clamp01((wy - snowLine) / 14.0)));
+        tmpCol.lerp(snowTarget, snowAmt);
+      }
+
+      // Subtle valley occlusion for crisp ridge contrast
+      const ao = clamp01(0.84 + (wy + 20) * 0.004);
+      tmpCol.multiplyScalar(ao);
+      tCols[i * 3] = tmpCol.r;
+      tCols[i * 3 + 1] = tmpCol.g;
+      tCols[i * 3 + 2] = tmpCol.b;
+    }
+    tGeo.setAttribute("color", new THREE.BufferAttribute(tCols, 3));
+    const terrainMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.94, metalness: 0.02 });
+    const terrain = new THREE.Mesh(tGeo, terrainMat);
+    terrain.position.z = zCenter;
+    terrain.receiveShadow = true;
+    terrain.castShadow = true;
+    scene.add(terrain);
+
+    // Glacial Alpine Lake in the valley floor
+    const waterNormalTex = (() => {
+      const c = document.createElement("canvas"); c.width = c.height = 256;
+      const g = c.getContext("2d");
+      const img = g.createImageData(256, 256);
+      for (let y = 0; y < 256; y++) {
+        for (let x = 0; x < 256; x++) {
+          const idx = (y * 256 + x) * 4;
+          const nx = Math.sin(x * 0.147 + Math.cos(y * 0.098) * 1.4) * 0.5 + Math.cos((x + y) * 0.073) * 0.5;
+          const ny = Math.cos(y * 0.196 + Math.sin(x * 0.122) * 1.2) * 0.5 + Math.sin((x - y) * 0.098) * 0.5;
+          img.data[idx] = Math.floor(128 + nx * 28);
+          img.data[idx + 1] = Math.floor(128 + ny * 28);
+          img.data[idx + 2] = 255;
+          img.data[idx + 3] = 255;
+        }
+      }
+      g.putImageData(img, 0, 0);
+      const tex = new THREE.CanvasTexture(c);
+      tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+      tex.repeat.set(22, 22);
+      return tex;
+    })();
+    const lakeMat = new THREE.MeshStandardMaterial({
+      color: 0x3b6680,
+      roughness: 0.16,
+      metalness: 0.45,
+      normalMap: waterNormalTex,
+      normalScale: new THREE.Vector2(0.28, 0.28),
+      transparent: true,
+      opacity: 0.92,
+    });
+    const lake = new THREE.Mesh(new THREE.PlaneGeometry(340, 235), lakeMat);
+    lake.rotation.x = -Math.PI / 2;
+    lake.position.set(0, LAKE_Y, EXIT_Z - 125);
+    lake.receiveShadow = true;
+    scene.add(lake);
+
+    // Instanced Alpine Pines on gentle foothills for scale
+    const pineGeo = new THREE.ConeGeometry(0.95, 3.6, 6);
+    pineGeo.translate(0, 1.8, 0);
+    const pineMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9, metalness: 0 });
+    const pineSamples = [];
+    const pineTarget = isMobile ? 190 : 320;
+    const dummy = new THREE.Object3D();
+    for (let attempt = 0; attempt < 2600 && pineSamples.length < pineTarget; attempt++) {
+      const wx = (rnd() - 0.5) * 260;
+      const dz = 18 + rnd() * 165;
+      const wz = EXIT_Z - dz;
+      const wy = mountainHeight(wx, wz);
+      if (wy < LAKE_Y + 1.4 || wy > 5.5) continue;
+      const hdx = mountainHeight(wx + 1.4, wz) - wy;
+      const hdz = mountainHeight(wx, wz + 1.4) - wy;
+      if (Math.hypot(hdx, hdz) > 0.85) continue;
+      pineSamples.push({ wx, wy, wz, s: 0.7 + rnd() * 0.95, ry: rnd() * Math.PI * 2, shade: rnd() });
+    }
+    const pines = new THREE.InstancedMesh(pineGeo, pineMat, pineSamples.length);
+    pines.castShadow = true;
+    pines.receiveShadow = true;
+    const pineColorA = new THREE.Color("#263d36");
+    const pineColorB = new THREE.Color("#415b50");
+    pineSamples.forEach((p, idx) => {
+      dummy.position.set(p.wx, p.wy - 0.15, p.wz);
+      dummy.rotation.set(0, p.ry, 0);
+      dummy.scale.set(p.s, p.s * (0.9 + p.shade * 0.35), p.s);
+      dummy.updateMatrix();
+      pines.setMatrixAt(idx, dummy.matrix);
+      pines.setColorAt(idx, pineColorA.clone().lerp(pineColorB, p.shade));
+    });
+    pines.instanceMatrix.needsUpdate = true;
+    if (pines.instanceColor) pines.instanceColor.needsUpdate = true;
+    scene.add(pines);
+
+    // Drifting Valley Mist & Cloud Ribbons
+    const mistTex = (() => {
+      const c = document.createElement("canvas"); c.width = 512; c.height = 256;
+      const g = c.getContext("2d");
+      for (let i = 0; i < 8; i++) {
+        const cx = 130 + (i / 7) * 252 + (rnd() - 0.5) * 40;
+        const cy = 128 + (rnd() - 0.5) * 38;
+        const rad = 75 + rnd() * 55;
+        const grd = g.createRadialGradient(cx, cy, 0, cx, cy, rad);
+        grd.addColorStop(0, "rgba(255,255,255,0.42)");
+        grd.addColorStop(0.55, "rgba(248,252,255,0.16)");
+        grd.addColorStop(1, "rgba(248,252,255,0)");
+        g.fillStyle = grd;
+        g.fillRect(0, 0, 512, 256);
+      }
+      const tex = new THREE.CanvasTexture(c);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
+    })();
+    const mistLayers = [];
+    for (let i = 0; i < 18; i++) {
+      const w = 55 + rnd() * 75;
+      const mat = new THREE.MeshBasicMaterial({
+        map: mistTex,
+        transparent: true,
+        opacity: 0,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+      });
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(w, w * 0.45), mat);
+      const baseX = (rnd() - 0.5) * 240;
+      const y = i < 10 ? -13.5 + rnd() * 8.5 : 4 + rnd() * 18;
+      const z = EXIT_Z - 40 - rnd() * 250;
+      m.position.set(baseX, y, z);
+      m.rotation.x = -Math.PI / 2 + (rnd() - 0.5) * 0.14;
+      m.rotation.z = (rnd() - 0.5) * 0.3;
+      scene.add(m);
+      mistLayers.push({
+        mesh: m,
+        baseX,
+        speed: (i % 2 === 0 ? 1 : -1) * (0.4 + rnd() * 0.7),
+        baseOpacity: 0.24 + rnd() * 0.22,
+        phase: rnd() * 10,
+      });
+    }
+
+    // Dust / atmospheric particles (extending onto the cliffside terrace)
+    const dustCount = isMobile ? 550 : 1200;
     const dustPos = new Float32Array(dustCount * 3);
     for (let i = 0; i < dustCount; i++) {
-      dustPos[i * 3] = (rnd() - 0.5) * 40;
+      dustPos[i * 3] = (rnd() - 0.5) * 42;
       dustPos[i * 3 + 1] = rnd() * 12;
-      dustPos[i * 3 + 2] = 14 - rnd() * (pathLen + 24);
+      dustPos[i * 3 + 2] = 14 - rnd() * (pathLen + 46);
     }
     const dustGeo = new THREE.BufferGeometry();
     dustGeo.setAttribute("position", new THREE.BufferAttribute(dustPos, 3));
@@ -735,13 +1219,32 @@
     // ═════════════════════════════════════════════════════════
     let targetU = 0, curU = 0;
     const mouse = { x: 0, y: 0, sx: 0, sy: 0 };
+    const vistaDrag = { active: false, lastX: 0, lastY: 0, x: 0, y: 0, sx: 0, sy: 0 };
     const readScroll = () => { targetU = clamp01(scrollY / maxScroll()) * TOTAL; };
     addEventListener("scroll", () => { readScroll(); setMobileMenu(false); }, { passive: true });
+    addEventListener("pointerdown", (e) => {
+      if (e.pointerType !== "touch" || curU < VISTA_A - 0.8) return;
+      if (e.target.closest("a, button, .nav, .mobile-menu")) return;
+      vistaDrag.active = true;
+      vistaDrag.lastX = e.clientX;
+      vistaDrag.lastY = e.clientY;
+    });
     addEventListener("pointermove", (e) => {
-      if (e.pointerType === "touch") return;
+      if (e.pointerType === "touch") {
+        if (!vistaDrag.active) return;
+        const dx = (e.clientX - vistaDrag.lastX) / innerWidth;
+        const dy = (e.clientY - vistaDrag.lastY) / innerHeight;
+        vistaDrag.lastX = e.clientX;
+        vistaDrag.lastY = e.clientY;
+        vistaDrag.x = Math.min(0.65, Math.max(-0.65, vistaDrag.x - dx * 1.4));
+        vistaDrag.y = Math.min(0.35, Math.max(-0.35, vistaDrag.y + dy * 1.1));
+        return;
+      }
       mouse.x = e.clientX / innerWidth - 0.5;
       mouse.y = e.clientY / innerHeight - 0.5;
     });
+    addEventListener("pointerup", () => { vistaDrag.active = false; });
+    addEventListener("pointercancel", () => { vistaDrag.active = false; });
     addEventListener("resize", () => {
       const aspect = innerWidth / innerHeight;
       const nextPortrait = isPortrait();
@@ -763,14 +1266,29 @@
     curU = targetU;
 
     const tmpPos = V(0, 0, 0), tmpLook = V(0, 0, 0), look = V(0, 2, 0);
+    let tmpBank = 0;
     function sample(u) {
+      tmpBank = 0;
       if (u <= keys[0].u) { tmpPos.copy(keys[0].pos); tmpLook.copy(keys[0].look); return; }
       for (let i = 1; i < keys.length; i++) {
         const k0 = keys[i - 1], k1 = keys[i];
         if (u <= k1.u) {
-          const t = smooth((u - k0.u) / (k1.u - k0.u));
+          const p = (u - k0.u) / (k1.u - k0.u);
+          const t = smooth(p);
           tmpPos.lerpVectors(k0.pos, k1.pos, t);
           tmpLook.lerpVectors(k0.look, k1.look, t);
+          if (u >= SPIRAL_A && u <= SPIRAL_B && Math.abs(k0.u - SPIRAL_A) < 0.001) {
+            const env = Math.sin(Math.PI * p);
+            const r = (portraitMode ? 1.35 : 1.85) * env * env;
+            const theta = -Math.PI * 0.5 + t * Math.PI * 2.0;
+            const sx = Math.cos(theta) * r;
+            const sy = Math.sin(theta) * r;
+            tmpPos.x += sx;
+            tmpPos.y += sy + 0.34 * env * env;
+            tmpLook.x -= sx * 0.28;
+            tmpLook.y -= sy * 0.22;
+            tmpBank = Math.sin(p * Math.PI * 2.0) * env * 0.22;
+          }
           return;
         }
       }
@@ -792,6 +1310,7 @@
         el.style.visibility = o > 0.001 ? "visible" : "hidden";
         el.classList.toggle("live", o > 0.5);
         if (s.id === "hero") el.style.transform = `translateY(${(-leave * 60).toFixed(1)}px)`;
+        else if (s.id === "vista") el.style.transform = `translate(-50%, ${dy}px)`;
         else if (bottomSheetMQ.matches) el.style.transform = `translateY(${dy}px)`;
         else if (s.side === "center") el.style.transform = `translate(-50%, ${dy}px)`;
         else el.style.transform = `translateY(calc(-50% + ${dy}px))`;
@@ -811,27 +1330,70 @@
 
     const railFill = document.getElementById("rail-fill");
     const clock = new THREE.Clock();
+    const outSunPos = V(115, 78, EXIT_Z - 210);
+    const outSunTarget = V(0, 0, EXIT_Z - 105);
+    const inSunPos = V(0, 0, 0);
+    const inSunTarget = V(0, 0, 0);
+    let lastSunBlend = -1;
+
     function frame() {
       const dt = Math.min(clock.getDelta(), 0.05);
       const t = clock.elapsedTime;
       curU += (targetU - curU) * (1 - Math.exp(-dt * 4.5));
       if (Math.abs(targetU - curU) < 0.0005) curU = targetU;
 
+      // outdoor atmosphere blend
+      const outBlend = smooth(clamp01((curU - OUT_A) / (OUT_B - OUT_A)));
+      if (outBlend < 0.05) { vistaDrag.x *= 0.92; vistaDrag.y *= 0.92; }
+
       // camera
       sample(curU);
       mouse.sx += (mouse.x - mouse.sx) * 0.05;
       mouse.sy += (mouse.y - mouse.sy) * 0.05;
-      camera.position.set(tmpPos.x + mouse.sx * 0.5, tmpPos.y - mouse.sy * 0.25 + Math.sin(t * 0.6) * 0.03, tmpPos.z);
-      look.copy(tmpLook); look.x += mouse.sx * 0.8; look.y -= mouse.sy * 0.4;
+      vistaDrag.sx += (vistaDrag.x - vistaDrag.sx) * 0.08;
+      vistaDrag.sy += (vistaDrag.y - vistaDrag.sy) * 0.08;
+      const sway = (1 - 0.55 * outBlend) * Math.sin(t * 0.6) * 0.03;
+      camera.position.set(tmpPos.x + mouse.sx * 0.5, tmpPos.y - mouse.sy * 0.25 + sway, tmpPos.z);
+      look.copy(tmpLook);
+      look.x += lerp(mouse.sx * 0.8, mouse.sx * 115 + vistaDrag.sx * 105, outBlend);
+      look.y -= lerp(mouse.sy * 0.4, mouse.sy * 52 + vistaDrag.sy * 48, outBlend);
       camera.lookAt(look);
+      if (Math.abs(tmpBank) > 0.0001) camera.rotateZ(tmpBank);
 
-      // sun follows the camera so shadows are always crisp nearby
-      sun.position.set(camera.position.x + 9, 15, camera.position.z + 7);
-      sun.target.position.set(camera.position.x, 0, camera.position.z - 9);
+      // sky & fog blend (indoor white gallery -> alpine mountain horizon)
+      skyDome.position.copy(camera.position);
+      skyMat.uniforms.uOut.value = outBlend;
+      scene.background.copy(BG).lerp(OUT_BG, outBlend);
+      scene.fog.color.copy(scene.background);
+      scene.fog.near = lerp(16, 52, outBlend);
+      scene.fog.far = lerp(72, 460, outBlend);
 
-      // door
+      // lights & shadow frustum blend
+      hemiLight.color.setRGB(lerp(1, 0.72, outBlend), lerp(1, 0.85, outBlend), lerp(1, 0.97, outBlend));
+      hemiLight.groundColor.setRGB(lerp(0.85, 0.34, outBlend), lerp(0.85, 0.40, outBlend), lerp(0.84, 0.46, outBlend));
+      hemiLight.intensity = lerp(2.0, 1.05, outBlend);
+      ambientLight.intensity = lerp(0.55, 0.24, outBlend);
+      sun.color.setRGB(1, lerp(1, 0.95, outBlend), lerp(1, 0.88, outBlend));
+      sun.intensity = lerp(2.3, 1.68, outBlend);
+
+      inSunPos.set(camera.position.x + 9, 15, camera.position.z + 7);
+      inSunTarget.set(camera.position.x, 0, camera.position.z - 9);
+      sun.position.lerpVectors(inSunPos, outSunPos, outBlend);
+      sun.target.position.lerpVectors(inSunTarget, outSunTarget, outBlend);
+      if (Math.abs(outBlend - lastSunBlend) > 0.002) {
+        const b = lerp(20, 115, outBlend);
+        sc.left = -b; sc.right = b; sc.top = b; sc.bottom = -b;
+        sc.far = lerp(70, 420, outBlend);
+        sc.updateProjectionMatrix();
+        lastSunBlend = outBlend;
+      }
+
+      // entry & exit doors
       const open = smooth(clamp01((curU - DOOR_A) / (DOOR_B - DOOR_A)));
       doorPivot.rotation.y = open * 1.95;
+      const exitOpen = smooth(clamp01((curU - EXIT_DOOR_A) / (EXIT_DOOR_B - EXIT_DOOR_A)));
+      exitDoorLPivot.rotation.y = exitOpen * 1.88;
+      exitDoorRPivot.rotation.y = -exitOpen * 1.88;
 
       // about
       orb.position.y = 2.6 + Math.sin(t * 1.1) * 0.12;
@@ -887,10 +1449,25 @@
         }
       }
 
-      // portal
-      pRing2.rotation.set(Math.sin(t * 0.3) * 0.5, t * 0.4, 0);
-      pRing3.rotation.set(t * 0.35, Math.cos(t * 0.25) * 0.5, 0);
-      pGlow.material.opacity = 0.85 + Math.sin(t * 1.5) * 0.1;
+      // portal & spinning tunnel rings (rings align open like an iris as you spiral through)
+      const portalPass = smooth(clamp01((curU - (PORTAL_ENTER_U - 0.4)) / 1.35)) * (1 - smooth(clamp01((curU - (SPIRAL_B + 0.2)) / 0.7)));
+      pRing2.rotation.set(Math.sin(t * 0.3) * 0.5 * (1 - portalPass), (t * 0.4) * (1 - portalPass), t * 0.45 * portalPass);
+      pRing3.rotation.set((t * 0.35) * (1 - portalPass), Math.cos(t * 0.25) * 0.5 * (1 - portalPass), -t * 0.6 * portalPass);
+      pRing2.scale.setScalar(1 + portalPass * 0.12);
+      pRing3.scale.setScalar(1 + portalPass * 0.18);
+      pGlow.material.opacity = (0.85 + Math.sin(t * 1.5) * 0.1) * (1 - portalPass * 0.92);
+      for (const tr of tunnelRings) {
+        tr.grp.rotation.z = tr.baseRot + t * tr.speed * 0.35;
+        tr.track.rotation.z = -t * tr.speed * 0.7;
+        tr.arc.rotation.z = tr.baseRot * 1.3 + t * tr.speed * 0.95;
+      }
+
+      // mountain lake shimmer & drifting valley mist
+      waterNormalTex.offset.set(t * 0.012, t * 0.008);
+      for (const ml of mistLayers) {
+        ml.mesh.position.x = ml.baseX + Math.sin(t * 0.055 * ml.speed + ml.phase) * 26;
+        ml.mesh.material.opacity = ml.baseOpacity * (0.25 + 0.75 * outBlend);
+      }
 
       dust.rotation.y = Math.sin(t * 0.05) * 0.02;
       dust.position.y = Math.sin(t * 0.3) * 0.15;
